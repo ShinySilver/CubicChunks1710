@@ -22,3 +22,10 @@ dependencies {
     add("jmhRuntimeOnly", files(sourceSets["patchedMc"].output))
     add("jmhAnnotationProcessor", "net.bytebuddy:byte-buddy:1.15.11")
 }
+
+tasks.register<Sync>("syncRwgDevJar") {
+    dependsOn(tasks.named("shadowJar"))
+    from(tasks.named<AbstractArchiveTask>("shadowJar").flatMap { it.archiveFile })
+    into(layout.buildDirectory.dir("rwg"))
+    rename { "cubicchunks-dev.jar" }
+}
