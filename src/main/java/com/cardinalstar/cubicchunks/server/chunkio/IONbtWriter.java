@@ -150,6 +150,7 @@ class IONbtWriter {
 
         // save the worldgen stage and the target stage
         cubeNbt.setShort("population", cube.getPopulationStatus());
+        cubeNbt.setByte("sealedFaces", cube.getSealedFaces());
 
         cubeNbt.setBoolean("initLightDone", cube.isInitialLightingDone());
         cubeNbt.setBoolean("isInHeightMap", cube.isInHeightMap());

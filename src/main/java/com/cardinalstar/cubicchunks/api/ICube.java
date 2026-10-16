@@ -237,6 +237,9 @@ public interface ICube extends XYZAddressable, MetaContainer {
      */
     boolean isFullyPopulated();
 
+    /** Returns the conservative mask of sealed cube faces. */
+    byte getSealedFaces();
+
     /**
      * Check whether this cube's initial diffuse skylight has been calculated
      *

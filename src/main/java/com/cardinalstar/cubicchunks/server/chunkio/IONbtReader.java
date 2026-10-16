@@ -196,6 +196,7 @@ public class IONbtReader {
 
         // set the worldgen stage
         cube.setPopulationStatus(level.getShort("population"));
+        cube.setSealedFaces(level.getByte("sealedFaces"));
 
         // this status will get unset again in readLightingInfo() if the lighting engine is changed (LightingInfoType).
         cube.setInitialLightingDone(level.getBoolean("initLightDone"));

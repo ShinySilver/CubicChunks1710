@@ -491,6 +491,7 @@ public abstract class MixinChunk implements IColumn, IColumnInternal {
 
         markDirty(blockToCube(y));
 
+        getCube(blockToCube(y)).onBoundaryBlockChanged(blockToLocal(x), blockToLocal(y), blockToLocal(z), block);
         boolean heightMapChanged = setOpacity(blockToLocal(x), y, blockToLocal(z), block);
         getPrecipitationIndex().onBlockChange(blockToLocal(x), y, blockToLocal(z), block);
         if (heightMapChanged) {

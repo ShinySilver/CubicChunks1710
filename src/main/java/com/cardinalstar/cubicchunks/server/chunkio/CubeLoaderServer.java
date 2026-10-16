@@ -857,6 +857,7 @@ public class CubeLoaderServer implements ICubeLoader {
                 if (result == null) return false;
 
                 this.cube = result.object;
+                cube.setSealedFaces(result.sealedFaces);
                 this.source = ObjectSource.Generated;
                 cube.setMeta(CUBE_INFO, this);
 
@@ -869,12 +870,6 @@ public class CubeLoaderServer implements ICubeLoader {
                 if (this.column == null) {
                     throw new IllegalStateException(
                         "Generated a cube without generating its column: this is an invalid state");
-                }
-
-                if (result.cubeOpacity != null) {
-                    ((com.cardinalstar.cubicchunks.api.IColumn) this.column.column).getOpacityIndex()
-                        .addCubeOpacity(pos.getY(), result.cubeOpacity);
-                    cube.setSurfaceTracked(true);
                 }
 
                 // Alert everything that this cube was generated
