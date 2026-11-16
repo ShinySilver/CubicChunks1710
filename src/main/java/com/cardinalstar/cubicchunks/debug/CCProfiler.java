@@ -13,6 +13,9 @@ public final class CCProfiler {
     private static final AtomicLong cubeDecodeNanos = new AtomicLong();
     private static final AtomicLong cubeInstallNanos = new AtomicLong();
     private static final AtomicLong renderInvalidations = new AtomicLong();
+    private static final AtomicLong blockChangePackets = new AtomicLong();
+    private static final AtomicLong blockChanges = new AtomicLong();
+    private static final AtomicLong maximumBlockChangesPerPacket = new AtomicLong();
     private static final AtomicLong syncFlushes = new AtomicLong();
     private static final AtomicLong syncFlushNanos = new AtomicLong();
     private static final AtomicLong eagerPasses = new AtomicLong();
@@ -71,6 +74,15 @@ public final class CCProfiler {
         renderInvalidations.incrementAndGet();
     }
 
+    public static void recordBlockChangePacket(int changes) {
+        if (!active) return;
+        blockChangePackets.incrementAndGet();
+        blockChanges.addAndGet(changes);
+        long maximum;
+        while (changes > (maximum = maximumBlockChangesPerPacket.get())
+            && !maximumBlockChangesPerPacket.compareAndSet(maximum, changes)) {}
+    }
+
     public static void recordSyncFlush(long nanos) {
         if (!active) return;
         syncFlushes.incrementAndGet();
@@ -124,6 +136,9 @@ public final class CCProfiler {
             cubeDecodeNanos.get(),
             cubeInstallNanos.get(),
             renderInvalidations.get(),
+            blockChangePackets.get(),
+            blockChanges.get(),
+            maximumBlockChangesPerPacket.get(),
             syncFlushes.get(),
             syncFlushNanos.get(),
             eagerPasses.get(),
@@ -149,6 +164,9 @@ public final class CCProfiler {
         cubeDecodeNanos.set(0L);
         cubeInstallNanos.set(0L);
         renderInvalidations.set(0L);
+        blockChangePackets.set(0L);
+        blockChanges.set(0L);
+        maximumBlockChangesPerPacket.set(0L);
         syncFlushes.set(0L);
         syncFlushNanos.set(0L);
         eagerPasses.set(0L);
@@ -171,16 +189,18 @@ public final class CCProfiler {
         public final long elapsedNanos;
         public final long cubePackets, rawBytes, compressedBytes;
         public final long encodeNanos, compressNanos, decodeNanos, installNanos;
-        public final long renderInvalidations, syncFlushes, syncFlushNanos;
+        public final long renderInvalidations, blockChangePackets, blockChanges, maximumBlockChangesPerPacket;
+        public final long syncFlushes, syncFlushNanos;
         public final long eagerPasses, eagerActiveNanos, eagerRequests, eagerLoadAttempts;
         public final long classifiedAir, classifiedSealed, classifiedGenerate, litCubes;
         public final long eagerQueueColumns, peakEagerQueueColumns, renderBuilds, renderBuildNanos;
 
         Snapshot(boolean active, long elapsedNanos, long cubePackets, long rawBytes, long compressedBytes,
             long encodeNanos, long compressNanos, long decodeNanos, long installNanos, long renderInvalidations,
-            long syncFlushes, long syncFlushNanos, long eagerPasses, long eagerActiveNanos, long eagerRequests,
-            long eagerLoadAttempts, long classifiedAir, long classifiedSealed, long classifiedGenerate, long litCubes,
-            long eagerQueueColumns, long peakEagerQueueColumns, long renderBuilds, long renderBuildNanos) {
+            long blockChangePackets, long blockChanges, long maximumBlockChangesPerPacket, long syncFlushes,
+            long syncFlushNanos, long eagerPasses, long eagerActiveNanos, long eagerRequests, long eagerLoadAttempts,
+            long classifiedAir, long classifiedSealed, long classifiedGenerate, long litCubes, long eagerQueueColumns,
+            long peakEagerQueueColumns, long renderBuilds, long renderBuildNanos) {
             this.active = active;
             this.elapsedNanos = elapsedNanos;
             this.cubePackets = cubePackets;
@@ -191,6 +211,9 @@ public final class CCProfiler {
             this.decodeNanos = decodeNanos;
             this.installNanos = installNanos;
             this.renderInvalidations = renderInvalidations;
+            this.blockChangePackets = blockChangePackets;
+            this.blockChanges = blockChanges;
+            this.maximumBlockChangesPerPacket = maximumBlockChangesPerPacket;
             this.syncFlushes = syncFlushes;
             this.syncFlushNanos = syncFlushNanos;
             this.eagerPasses = eagerPasses;

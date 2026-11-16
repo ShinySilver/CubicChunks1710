@@ -78,6 +78,14 @@ public final class CommandProfile extends CubicCommandBase {
             new ChatComponentText(
                 String.format(
                     Locale.ROOT,
+                    "block updates: %,d unique positions across %,d packets (max %,d/packet)",
+                    s.blockChanges,
+                    s.blockChangePackets,
+                    s.maximumBlockChangesPerPacket)));
+        sender.addChatMessage(
+            new ChatComponentText(
+                String.format(
+                    Locale.ROOT,
                     "loader: %.1fms active (%.1f%%), %,d requests / %,d loads, queue %,d (peak %,d)",
                     millis(s.eagerActiveNanos),
                     s.elapsedNanos == 0 ? 0D : 100D * s.eagerActiveNanos / s.elapsedNanos,

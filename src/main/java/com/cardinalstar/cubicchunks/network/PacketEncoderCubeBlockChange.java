@@ -34,6 +34,9 @@ import net.minecraft.world.World;
 
 import com.cardinalstar.cubicchunks.CubicChunks;
 import com.cardinalstar.cubicchunks.client.CubeProviderClient;
+import com.cardinalstar.cubicchunks.debug.CCProfiler;
+import com.cardinalstar.cubicchunks.lighting.ILightingManager;
+import com.cardinalstar.cubicchunks.mixin.api.ICubicWorldInternal;
 import com.cardinalstar.cubicchunks.mixin.early.common.AccessorS23PacketBlockChange;
 import com.cardinalstar.cubicchunks.util.AddressTools;
 import com.cardinalstar.cubicchunks.util.CubePos;
@@ -119,6 +122,7 @@ public class PacketEncoderCubeBlockChange extends CCPacketEncoder<PacketEncoderC
             i++;
         }
 
+        CCProfiler.recordBlockChangePacket(updates.size());
         return new PacketCubeBlockChange(cubePos, heightValues, updates);
     }
 
@@ -177,16 +181,29 @@ public class PacketEncoderCubeBlockChange extends CCPacketEncoder<PacketEncoderC
         ClientHeightMap index = (ClientHeightMap) cube.getColumn()
             .getOpacityIndex();
 
-        for (int hmapUpdate : packet.heightValues) {
+        int[] oldHeights = new int[packet.heightValues.length];
+        for (int i = 0; i < packet.heightValues.length; i++) {
+            int hmapUpdate = packet.heightValues[i];
+            int x = hmapUpdate & 0xF;
+            int z = (hmapUpdate >> 4) & 0xF;
+            oldHeights[i] = index.getTopBlockY(x, z);
+        }
+
+        for (S23PacketBlockChange update : packet.updates) {
+            update.processPacket(Minecraft.getMinecraft().thePlayer.sendQueue);
+        }
+
+        ILightingManager lightingManager = ((ICubicWorldInternal.Client) worldClient).getLightingManager();
+        for (int i = 0; i < packet.heightValues.length; i++) {
+            int hmapUpdate = packet.heightValues[i];
             int x = hmapUpdate & 0xF;
             int z = (hmapUpdate >> 4) & 0xF;
             // height is signed, so don't use unsigned shift
             int height = hmapUpdate >> 8;
             index.setHeight(x, z, height);
-        }
-
-        for (S23PacketBlockChange update : packet.updates) {
-            update.processPacket(Minecraft.getMinecraft().thePlayer.sendQueue);
+            if (oldHeights[i] != height) {
+                lightingManager.updateLightBetween(cube.getColumn(), x, oldHeights[i], height, z);
+            }
         }
     }
 }

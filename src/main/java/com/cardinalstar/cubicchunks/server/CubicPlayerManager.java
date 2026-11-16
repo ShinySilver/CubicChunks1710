@@ -96,6 +96,19 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
     /** Optional packetless player view used by the offline worldgen profiler. */
     @Nullable
     private HeadlessView headlessView;
+    private long headlessFaceOpenEvents;
+    private long headlessReachabilityUpdates;
+    private long headlessActivationSeeds;
+    private long headlessActivationVisits;
+    private long headlessNeighborEdges;
+    private long headlessTransmissibleAdds;
+    private long headlessEnsureLitCalls;
+    private long headlessEnsureLitAirSkips;
+    private long headlessEnsureLitAlreadyLitSkips;
+    private long headlessDeferredAdds;
+    private long headlessDeferredDuplicates;
+    private long headlessRequests;
+    private long headlessRequestCancellations;
 
     private long lastChunkInhabitedUpdate;
     private long lastCubeGc;
@@ -521,6 +534,19 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
             deepTransmissible,
             deepFullySealed,
             lowestLitCubeY == Integer.MAX_VALUE ? 0 : lowestLitCubeY,
+            headlessFaceOpenEvents,
+            headlessReachabilityUpdates,
+            headlessActivationSeeds,
+            headlessActivationVisits,
+            headlessNeighborEdges,
+            headlessTransmissibleAdds,
+            headlessEnsureLitCalls,
+            headlessEnsureLitAirSkips,
+            headlessEnsureLitAlreadyLitSkips,
+            headlessDeferredAdds,
+            headlessDeferredDuplicates,
+            headlessRequests,
+            headlessRequestCancellations,
             unresolved.toString());
     }
 
@@ -560,6 +586,7 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
     /** Reconsiders a generated cube after generation or conservative face-mask invalidation. */
     public void onCubeFacesOpened(Cube cube) {
         if (!isCubeWatched(cube.getX(), cube.getY(), cube.getZ())) return;
+        if (headlessView != null) headlessFaceOpenEvents++;
         ReachabilityNode node = node(cube);
         if (transmissibleCubes.get(cube.getX(), cube.getY(), cube.getZ()) != null) {
             propagateFrom(node);
@@ -593,6 +620,7 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
 
     private void updateReachability(ReachabilityNode node) {
         if (!isCubeWatched(node.getX(), node.getY(), node.getZ())) return;
+        if (headlessView != null) headlessReachabilityUpdates++;
         if (isImmediatePlayerCube(node.getX(), node.getY(), node.getZ())) {
             activate(node);
             return;
@@ -610,12 +638,18 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
     }
 
     private void activate(ReachabilityNode first) {
+        if (headlessView != null) headlessActivationSeeds++;
         ArrayDeque<ReachabilityNode> pending = new ArrayDeque<>();
-        if (transmissibleCubes.put(first) == null) pending.add(first);
+        if (transmissibleCubes.put(first) == null) {
+            pending.add(first);
+            if (headlessView != null) headlessTransmissibleAdds++;
+        }
         while (!pending.isEmpty()) {
             ReachabilityNode source = pending.removeFirst();
+            if (headlessView != null) headlessActivationVisits++;
             ensureLit(source);
             for (int direction = 0; direction < 6; direction++) {
+                if (headlessView != null) headlessNeighborEdges++;
                 if (isSealed(source, EXIT_FACE[direction])) continue;
                 int x = source.getX() + REACH_DX[direction];
                 int y = source.getY() + REACH_DY[direction];
@@ -628,8 +662,10 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
                     target = node(loaded);
                 }
                 ensureLit(target);
-                if (!isSealed(target, ENTRY_FACE[direction]) && transmissibleCubes.put(target) == null)
+                if (!isSealed(target, ENTRY_FACE[direction]) && transmissibleCubes.put(target) == null) {
                     pending.add(target);
+                    if (headlessView != null) headlessTransmissibleAdds++;
+                }
             }
         }
     }
@@ -640,12 +676,24 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
     }
 
     private void ensureLit(ReachabilityNode node) {
-        if (node.hint == SpeculativeCubeHint.VIRTUAL_AIR) return;
-        if (node.cube != null && node.cube.isInitializedToLevel(CubeInitLevel.Lit)) return;
+        if (headlessView != null) headlessEnsureLitCalls++;
+        if (node.hint == SpeculativeCubeHint.VIRTUAL_AIR) {
+            if (headlessView != null) headlessEnsureLitAirSkips++;
+            return;
+        }
+        if (node.cube != null && node.cube.isInitializedToLevel(CubeInitLevel.Lit)) {
+            if (headlessView != null) headlessEnsureLitAlreadyLitSkips++;
+            return;
+        }
         EagerCubeLoadRequest old = cubeLoadRequests.remove(node);
-        if (old != null) old.cancel();
-        if (deferredCubeLoadRequests.get(node.getX(), node.getY(), node.getZ()) == null)
+        if (old != null) {
+            old.cancel();
+            if (headlessView != null) headlessRequestCancellations++;
+        }
+        if (deferredCubeLoadRequests.get(node.getX(), node.getY(), node.getZ()) == null) {
             deferredCubeLoadRequests.put(new DeferredCubeRequest(node.getX(), node.getY(), node.getZ()));
+            if (headlessView != null) headlessDeferredAdds++;
+        } else if (headlessView != null) headlessDeferredDuplicates++;
     }
 
     private void flushDeferredCubeRequests() {
@@ -659,6 +707,7 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
     }
 
     private void requestCube(int x, int y, int z, Requirement requirement) {
+        if (headlessView != null) headlessRequests++;
         EagerCubeLoadRequest request = provider.loadCubeEagerlySpeculatively(x, y, z, requirement);
         cubeLoadRequests.put(request);
         // Cached work may invoke its callback before loadCubeEagerlySpeculatively returns.
@@ -783,11 +832,17 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
 
         public final int visible, virtualAir, sealed, generate, lit, transmissible, pending, reachableNotLit;
         public final int litBelowSeaMinus32, deepTransmissible, deepFullySealed, lowestLitCubeY;
+        public final long faceOpenEvents, reachabilityUpdates, activationSeeds, activationVisits, neighborEdges;
+        public final long transmissibleAdds, ensureLitCalls, ensureLitAirSkips, ensureLitAlreadyLitSkips;
+        public final long deferredAdds, deferredDuplicates, requests, requestCancellations;
         public final String unresolved;
 
         HeadlessViewStats(int visible, int virtualAir, int sealed, int generate, int lit, int transmissible,
             int pending, int reachableNotLit, int litBelowSeaMinus32, int deepTransmissible, int deepFullySealed,
-            int lowestLitCubeY, String unresolved) {
+            int lowestLitCubeY, long faceOpenEvents, long reachabilityUpdates, long activationSeeds,
+            long activationVisits, long neighborEdges, long transmissibleAdds, long ensureLitCalls,
+            long ensureLitAirSkips, long ensureLitAlreadyLitSkips, long deferredAdds, long deferredDuplicates,
+            long requests, long requestCancellations, String unresolved) {
             this.visible = visible;
             this.virtualAir = virtualAir;
             this.sealed = sealed;
@@ -800,6 +855,19 @@ public class CubicPlayerManager extends PlayerManager implements CubeLoaderCallb
             this.deepTransmissible = deepTransmissible;
             this.deepFullySealed = deepFullySealed;
             this.lowestLitCubeY = lowestLitCubeY;
+            this.faceOpenEvents = faceOpenEvents;
+            this.reachabilityUpdates = reachabilityUpdates;
+            this.activationSeeds = activationSeeds;
+            this.activationVisits = activationVisits;
+            this.neighborEdges = neighborEdges;
+            this.transmissibleAdds = transmissibleAdds;
+            this.ensureLitCalls = ensureLitCalls;
+            this.ensureLitAirSkips = ensureLitAirSkips;
+            this.ensureLitAlreadyLitSkips = ensureLitAlreadyLitSkips;
+            this.deferredAdds = deferredAdds;
+            this.deferredDuplicates = deferredDuplicates;
+            this.requests = requests;
+            this.requestCancellations = requestCancellations;
             this.unresolved = unresolved;
         }
     }

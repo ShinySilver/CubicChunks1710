@@ -204,7 +204,11 @@ public class WorldSyncStateMachine {
     }
 
     public void onBlockMarkedDirty(int x, int y, int z) {
-        dirtyBlocks.computeIfAbsent(x >> 4, y >> 4, z >> 4, (x1, y1, z1) -> new ShortOpenHashSet())
+        int cubeX = x >> 4;
+        int cubeY = y >> 4;
+        int cubeZ = z >> 4;
+        if (!syncedCubes.contains(cubeX, cubeY, cubeZ) || !player.isWatchingCube(cubeX, cubeY, cubeZ)) return;
+        dirtyBlocks.computeIfAbsent(cubeX, cubeY, cubeZ, (x1, y1, z1) -> new ShortOpenHashSet())
             .add((short) AddressTools.getLocalAddress(x, y, z));
     }
 
