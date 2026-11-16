@@ -52,6 +52,15 @@ import com.cardinalstar.cubicchunks.api.IColumn;
 import com.cardinalstar.cubicchunks.api.ICube;
 import com.cardinalstar.cubicchunks.api.XYZAddressable;
 import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeCubeGenerator;
+import com.cardinalstar.cubicchunks.api.worldgen.IColumnIntervalGenerator;
+import com.cardinalstar.cubicchunks.api.world.ColumnIntervalManifest;
+import com.cardinalstar.cubicchunks.api.world.LodColumnSnapshot;
+import com.cardinalstar.cubicchunks.api.world.StableColumnSnapshot;
+import com.cardinalstar.cubicchunks.api.LoadedColumnSnapshot;
+import com.cardinalstar.cubicchunks.api.CCAPI;
+import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeColumnGenerator;
+import com.cardinalstar.cubicchunks.api.worldgen.SpeculativeColumnRequest;
+import com.cardinalstar.cubicchunks.api.worldgen.DecorationDetail;
 import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeCubeGenerator.SpeculativeCubeHint;
 import com.cardinalstar.cubicchunks.api.worldgen.IWorldGenerator;
 import com.cardinalstar.cubicchunks.debug.CCProfiler;
@@ -113,6 +122,11 @@ public class CubeProviderServer extends ChunkProviderServer
 
     private int loadedColumns, loadedCubes;
     private long lastTickEnd = 0, loadTimeAccumulator;
+
+    public IWorldGenerator getWorldGenerator() {
+        return worldGenerator;
+    }
+
 
     private final ListMultimap<ChunkCoordIntPair, Runnable> pendingAsyncChunkLoads = MultimapBuilder.hashKeys()
         .arrayListValues()
@@ -590,6 +604,85 @@ public class CubeProviderServer extends ChunkProviderServer
         return loadCubeEagerly(x, y, z, effort, EagerLoadProvenance.PLAYER_VIEW);
     }
 
+    /** Describes generator-derived vertical runs without loading a column or cube. */
+    public ColumnIntervalManifest describeColumnIntervals(int x, int z, int minCubeY, int maxCubeY) {
+        ColumnIntervalManifest base = worldGenerator instanceof IColumnIntervalGenerator intervals
+            ? intervals.describeColumn(x, z, minCubeY, maxCubeY)
+            : ColumnIntervalManifest.builder(0).add(minCubeY, maxCubeY, ColumnIntervalManifest.State.READY).build();
+        Chunk loadedColumn = cubeLoader.getColumn(x, z, Requirement.GET_CACHED);
+        if (loadedColumn == null) return base;
+
+        // Overlay materialization independently of generator eligibility. Re-coalescing keeps NBT and API traffic small.
+        ColumnIntervalManifest.Builder overlaid = ColumnIntervalManifest.builder(base.getPolicyRevision());
+        ColumnIntervalManifest.State runState = stateAt(base, loadedColumn, minCubeY);
+        int runStart = minCubeY;
+        for (int y = minCubeY + 1; y <= maxCubeY; y++) {
+            ColumnIntervalManifest.State next = stateAt(base, loadedColumn, y);
+            if (next == runState) continue;
+            overlaid.add(runStart, y - 1, runState);
+            runStart = y;
+            runState = next;
+        }
+        overlaid.add(runStart, maxCubeY, runState);
+        return overlaid.build();
+    }
+
+    private static ColumnIntervalManifest.State stateAt(ColumnIntervalManifest base, Chunk column, int cubeY) {
+        ICube cube = ((IColumn) column).getCube(cubeY);
+        if (cube != null && cube.isInitializedToLevel(CubeInitLevel.Generated))
+            return ColumnIntervalManifest.State.PRESENT;
+        ColumnIntervalManifest.Interval interval = base.at(cubeY);
+        return interval == null ? ColumnIntervalManifest.State.READY : interval.getState();
+    }
+
+    /** Server-thread-only atomic readiness check and snapshot. Does not load or generate anything. */
+    @Nullable
+    public StableColumnSnapshot snapshotStableColumn(int x, int z, int minCubeY, int maxCubeY) {
+        if (minCubeY > maxCubeY) throw new IllegalArgumentException("empty interval");
+        // Vanilla population writes into neighboring columns. Refuse a snapshot while any owner in that closure has
+        // eager or asynchronous work which could still reach the target.
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                ChunkCoordIntPair neighbor = new ChunkCoordIntPair(x + dx, z + dz);
+                if (eagerLoads.containsKey(neighbor) || pendingAsyncChunkLoads.containsKey(neighbor)) return null;
+            }
+        }
+
+        Chunk column = cubeLoader.getColumn(x, z, Requirement.GET_CACHED);
+        if (column == null) return null;
+        ColumnIntervalManifest manifest = describeColumnIntervals(x, z, minCubeY, maxCubeY);
+        for (ColumnIntervalManifest.Interval interval : manifest.getIntervals()) {
+            if (interval.getState() == ColumnIntervalManifest.State.PROVEN_EMPTY
+                || interval.getState() == ColumnIntervalManifest.State.STRUCTURALLY_CULLED) continue;
+            for (int cubeY = interval.getMinCubeY(); cubeY <= interval.getMaxCubeY(); cubeY++) {
+                ICube candidate = ((IColumn) column).getCube(cubeY);
+                if (!(candidate instanceof Cube cube)
+                    || !cube.isInitializedToLevel(CubeInitLevel.Generated)
+                    || !cube.isFullyPopulated()
+                    || !cube.isInitialLightingDone()) return null;
+            }
+        }
+
+        LoadedColumnSnapshot blocks = CCAPI.snapshotLoadedColumn(column);
+        LodColumnSnapshot base = worldGenerator instanceof ISpeculativeColumnGenerator generator
+            ? generator.generateSpeculativeColumn(new SpeculativeColumnRequest(
+                x, z, minCubeY << 4, (maxCubeY << 4) + 15, DecorationDetail.COMPLETE))
+            : null;
+        return new StableColumnSnapshot(manifest, blocks, base, worldServer.getTotalWorldTime());
+    }
+
+    /** Queues low-priority terrain generation for a non-empty interval (for example a LOD consumer). */
+    public List<EagerCubeLoadRequest> loadIntervalEagerly(int x, int z, int minCubeY, int maxCubeY) {
+        ColumnIntervalManifest manifest = describeColumnIntervals(x, z, minCubeY, maxCubeY);
+        List<EagerCubeLoadRequest> requests = new ArrayList<>();
+        for (ColumnIntervalManifest.Interval interval : manifest.getIntervals()) {
+            if (interval.getState() == ColumnIntervalManifest.State.PROVEN_EMPTY) continue;
+            for (int y = interval.getMinCubeY(); y <= interval.getMaxCubeY(); y++)
+                requests.add(loadCubeEagerly(x, y, z, Requirement.GENERATE, EagerLoadProvenance.LOD));
+        }
+        return requests;
+    }
+
     private EagerCubeLoadRequest loadCubeEagerly(int x, int y, int z, Requirement effort,
         EagerLoadProvenance provenance) {
         CubePos pos = new CubePos(x, y, z);
@@ -615,7 +708,8 @@ public class CubeProviderServer extends ChunkProviderServer
 
     public enum EagerLoadProvenance {
         EXPLICIT,
-        PLAYER_VIEW
+        PLAYER_VIEW,
+        LOD
     }
 
     @Nullable

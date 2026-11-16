@@ -41,7 +41,6 @@ public class CuboidalCubeSelector implements CubeSelector {
         int cubeX = cubePos.getX();
         int cubeY = cubePos.getY();
         int cubeZ = cubePos.getZ();
-
         for (int x = cubeX - horizontalViewDistance; x <= cubeX + horizontalViewDistance; x++) {
             for (int y = cubeY - verticalViewDistance; y <= cubeY + verticalViewDistance; y++) {
                 for (int z = cubeZ - horizontalViewDistance; z <= cubeZ + horizontalViewDistance; z++) {

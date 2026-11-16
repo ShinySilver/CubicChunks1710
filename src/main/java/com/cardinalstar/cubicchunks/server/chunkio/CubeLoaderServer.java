@@ -769,11 +769,20 @@ public class CubeLoaderServer implements ICubeLoader {
             // Boundary cubes are synthetic, so a new neighbor may not have a saved column yet.
             ensureColumn(effort.contains(Requirement.GENERATE) ? Requirement.GENERATE : Requirement.LOAD);
 
+            // ensureColumn() may post a column-load event whose handler requests this boundary cube recursively. In
+            // that case the nested request has already created and inserted it; constructing another one here would
+            // make CubeMap reject the duplicate.
+            if (this.cube != null || this.source != ObjectSource.None) {
+                return this.cube != null;
+            }
+
             if (this.column == null) {
                 return false;
             }
 
             this.cube = new BoundaryCube(this.column.column, this.getY());
+            this.cube.setMeta(CUBE_INFO, this);
+            this.source = ObjectSource.Boundary;
             onCubeLoaded();
             return true;
         }
@@ -791,9 +800,20 @@ public class CubeLoaderServer implements ICubeLoader {
         }
 
         private void loadCube() throws IOException {
+            // ensureColumn() may post a column-load event. Event handlers are allowed to query cubes, which can
+            // re-enter this CubeInfo and consume/clear the shared tag field before this invocation resumes.
+            // Keep the disk payload local and, after ensuring the column, accept a cube completed by that nested call.
+            NBTTagCompound cubeTag = this.tag;
+            if (cubeTag == null) return;
+
             // Cubes should always have a containing column unless someone's deleting files. Try to load it, or fail if
             // the column is missing.
             ensureColumn(Requirement.LOAD);
+
+            if (this.cube != null || this.source != ObjectSource.None) {
+                this.tag = null;
+                return;
+            }
 
             if (this.column == null) {
                 CubicChunks.LOGGER.error(
@@ -807,7 +827,7 @@ public class CubeLoaderServer implements ICubeLoader {
                 return;
             }
 
-            this.cube = IONbtReader.readCube(column.column, getX(), getY(), getZ(), tag);
+            this.cube = IONbtReader.readCube(column.column, getX(), getY(), getZ(), cubeTag);
             cube.setMeta(CUBE_INFO, this);
 
             source = ObjectSource.Disk;
