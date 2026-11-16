@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.cardinalstar.cubicchunks.CubicChunksConfig;
 import com.cardinalstar.cubicchunks.debug.CCProfiler;
@@ -30,6 +31,22 @@ import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 
 @Mixin(RenderGlobal.class)
 public class MixinRenderGlobal {
+
+    @Inject(method = "updateRenderers", at = @At("HEAD"), cancellable = true)
+    private void skipNormalTerrainBuildForRoughAudit(EntityLivingBase entity, boolean force,
+        CallbackInfoReturnable<Boolean> cir) {
+        if ("rough".equalsIgnoreCase(System.getProperty("rwg.profileRenderMode", ""))) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "sortAndRender", at = @At("HEAD"), cancellable = true)
+    private void skipNormalTerrainDrawForRoughAudit(EntityLivingBase entity, int renderPass, double partialTicks,
+        CallbackInfoReturnable<Integer> cir) {
+        if ("rough".equalsIgnoreCase(System.getProperty("rwg.profileRenderMode", ""))) {
+            cir.setReturnValue(0);
+        }
+    }
 
     @WrapOperation(
         method = "updateRenderers",
