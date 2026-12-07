@@ -127,6 +127,14 @@ public final class CCAPI {
             new SpeculativeColumnRequest(columnX, columnZ, minimumBlockY, maximumBlockY, detail));
     }
 
+    public static com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeSurfaceGenerator getSpeculativeSurfaceGenerator(
+        World world) {
+        if (!(world instanceof ICubicWorld cubicWorld)
+            || !(cubicWorld.getCubeCache() instanceof CubeProviderServer provider)) return null;
+        return provider.getWorldGenerator() instanceof
+            com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeSurfaceGenerator generator ? generator : null;
+    }
+
     public static boolean hasSpeculativeColumnGenerator(World world) {
         CubeProviderServer provider = (CubeProviderServer) ((ICubicWorld) world).getCubeCache();
         return provider.getWorldGenerator() instanceof ISpeculativeColumnGenerator;
