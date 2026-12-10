@@ -55,6 +55,7 @@ import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeCubeGenerator;
 import com.cardinalstar.cubicchunks.api.worldgen.IColumnIntervalGenerator;
 import com.cardinalstar.cubicchunks.api.world.ColumnIntervalManifest;
 import com.cardinalstar.cubicchunks.api.world.LodColumnSnapshot;
+import com.cardinalstar.cubicchunks.api.world.LodSource;
 import com.cardinalstar.cubicchunks.api.world.StableColumnSnapshot;
 import com.cardinalstar.cubicchunks.api.LoadedColumnSnapshot;
 import com.cardinalstar.cubicchunks.api.CCAPI;
@@ -112,6 +113,7 @@ public class CubeProviderServer extends ChunkProviderServer
     // @Nonnull private final CubePrimer cubePrimer;
     @Nonnull
     private final IWorldGenerator worldGenerator;
+    private final LodSource lodSource;
     @Nonnull
     private final Profiler profiler;
 
@@ -122,6 +124,10 @@ public class CubeProviderServer extends ChunkProviderServer
 
     private int loadedColumns, loadedCubes;
     private long lastTickEnd = 0, loadTimeAccumulator;
+
+    public LodSource getLodSource() {
+        return lodSource;
+    }
 
     public IWorldGenerator getWorldGenerator() {
         return worldGenerator;
@@ -139,6 +145,7 @@ public class CubeProviderServer extends ChunkProviderServer
         super(worldServer, chunkLoader, chunkGenerator);
 
         this.worldGenerator = worldGenerator;
+        this.lodSource = new LodSource(this);
         this.worldServer = worldServer;
         this.profiler = worldServer.theProfiler;
         try {

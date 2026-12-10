@@ -18,6 +18,7 @@ import com.cardinalstar.cubicchunks.world.column.EmptyEBS;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.api.world.ColumnIntervalManifest;
 import com.cardinalstar.cubicchunks.api.world.LodColumnSnapshot;
+import com.cardinalstar.cubicchunks.api.world.LodSource;
 import com.cardinalstar.cubicchunks.api.world.StableColumnSnapshot;
 import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeColumnGenerator;
 import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeSurfaceGenerator;
@@ -37,6 +38,13 @@ public final class CCAPI {
         if (cube == null) return new EmptyEBS(yLevel);
 
         return cube.getStorage();
+    }
+
+    /** Returns the LOD source for a server-side cubic world, or null when unavailable. */
+    @Nullable
+    public static LodSource getLodSource(World world) {
+        return !world.isRemote && world.getChunkProvider() instanceof CubeProviderServer provider
+            ? provider.getLodSource() : null;
     }
 
     /// Gets a loaded cube. Does not load or generate the cube. Will return null if the cube is not loaded.
