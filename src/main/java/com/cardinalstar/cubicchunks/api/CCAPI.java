@@ -21,7 +21,6 @@ import com.cardinalstar.cubicchunks.api.world.LodColumnSnapshot;
 import com.cardinalstar.cubicchunks.api.world.LodSource;
 import com.cardinalstar.cubicchunks.api.world.StableColumnSnapshot;
 import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeColumnGenerator;
-import com.cardinalstar.cubicchunks.api.worldgen.ISpeculativeSurfaceGenerator;
 import com.cardinalstar.cubicchunks.api.worldgen.SpeculativeColumnRequest;
 import com.cardinalstar.cubicchunks.api.worldgen.DecorationDetail;
 import com.cardinalstar.cubicchunks.server.CubeProviderServer;
@@ -136,13 +135,7 @@ public final class CCAPI {
             new SpeculativeColumnRequest(columnX, columnZ, minimumBlockY, maximumBlockY, detail));
     }
 
-    /** Returns the optional surface sampler without forcing a vanilla world into cubic mode. */
-    @Nullable
-    public static ISpeculativeSurfaceGenerator getSpeculativeSurfaceGenerator(World world) {
-        if (!(world.getChunkProvider() instanceof CubeProviderServer provider)) return null;
-        return provider.getWorldGenerator() instanceof ISpeculativeSurfaceGenerator generator ? generator : null;
-    }
-
+    /** Checks whether the active generator supports detached column previews. */
     public static boolean hasSpeculativeColumnGenerator(World world) {
         return world.getChunkProvider() instanceof CubeProviderServer provider
             && provider.getWorldGenerator() instanceof ISpeculativeColumnGenerator;
