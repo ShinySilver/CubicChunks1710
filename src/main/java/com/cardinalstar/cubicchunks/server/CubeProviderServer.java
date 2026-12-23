@@ -73,6 +73,7 @@ import com.cardinalstar.cubicchunks.util.CubePos;
 import com.cardinalstar.cubicchunks.util.XZAddressable;
 import com.cardinalstar.cubicchunks.world.api.ICubeProviderServer;
 import com.cardinalstar.cubicchunks.world.column.EmptyColumn;
+import com.cardinalstar.cubicchunks.world.ICubicWorld;
 import com.cardinalstar.cubicchunks.world.cube.BlankCube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 import com.cardinalstar.cubicchunks.world.cube.ICubeProviderInternal;
@@ -385,6 +386,12 @@ public class CubeProviderServer extends ChunkProviderServer
                     continue;
                 }
 
+                if (request.getY() < (((ICubicWorld) worldServer).getMinHeight() >> 4)
+                    || request.getY() > ((((ICubicWorld) worldServer).getMaxHeight() - 1) >> 4)) {
+                    notifyPlayerRequestCompleted(request);
+                    continue;
+                }
+
                 if (request.provenance == EagerLoadProvenance.PLAYER_VIEW && request.effort == Requirement.GENERATE
                     && worldGenerator instanceof ISpeculativeCubeGenerator speculative) {
                     SpeculativeCubeHint hint = speculative
@@ -635,7 +642,7 @@ public class CubeProviderServer extends ChunkProviderServer
     }
 
     private static ColumnIntervalManifest.State stateAt(ColumnIntervalManifest base, Chunk column, int cubeY) {
-        ICube cube = ((IColumn) column).getCube(cubeY);
+        ICube cube = ((IColumn) column).getLoadedCube(cubeY);
         if (cube != null && cube.isInitializedToLevel(CubeInitLevel.Generated))
             return ColumnIntervalManifest.State.PRESENT;
         ColumnIntervalManifest.Interval interval = base.at(cubeY);
@@ -662,7 +669,7 @@ public class CubeProviderServer extends ChunkProviderServer
             if (interval.getState() == ColumnIntervalManifest.State.PROVEN_EMPTY
                 || interval.getState() == ColumnIntervalManifest.State.STRUCTURALLY_CULLED) continue;
             for (int cubeY = interval.getMinCubeY(); cubeY <= interval.getMaxCubeY(); cubeY++) {
-                ICube candidate = ((IColumn) column).getCube(cubeY);
+                ICube candidate = ((IColumn) column).getLoadedCube(cubeY);
                 if (!(candidate instanceof Cube cube)
                     || !cube.isInitializedToLevel(CubeInitLevel.Generated)
                     || !cube.isFullyPopulated()

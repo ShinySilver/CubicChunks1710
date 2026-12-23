@@ -39,7 +39,6 @@ import com.cardinalstar.cubicchunks.world.api.ICubeProviderServer.Requirement;
 import com.cardinalstar.cubicchunks.world.column.EmptyColumn;
 import com.cardinalstar.cubicchunks.world.core.IColumnInternal;
 import com.cardinalstar.cubicchunks.world.cube.BlankCube;
-import com.cardinalstar.cubicchunks.world.cube.BoundaryCube;
 import com.cardinalstar.cubicchunks.world.cube.Cube;
 
 import it.unimi.dsi.fastutil.Pair;
@@ -203,8 +202,13 @@ public class CubeLoaderServer implements ICubeLoader {
         return cube;
     }
 
+    boolean isOutsideBuildRange(int y) {
+        return y < minCube || y > maxCube;
+    }
+
     @Override
     public boolean cubeExists(int x, int y, int z) {
+        if (isOutsideBuildRange(y)) return false;
         if (getLoadedCube(x, y, z) != null) return true;
 
         return cubeIO.cubeExists(new CubePos(x, y, z));
@@ -212,6 +216,7 @@ public class CubeLoaderServer implements ICubeLoader {
 
     @Override
     public Cube getCube(int x, int y, int z, Requirement effort) {
+        if (isOutsideBuildRange(y)) return null;
         if (cache != null) {
             Cube cube = cache.get(x, y, z);
 
@@ -569,8 +574,7 @@ public class CubeLoaderServer implements ICubeLoader {
         None,
         Disk,
         Generated,
-        GeneratedSideEffect,
-        Boundary
+        GeneratedSideEffect
     }
 
     private class ColumnInfo implements XZAddressable {
@@ -733,10 +737,6 @@ public class CubeLoaderServer implements ICubeLoader {
         }
 
         public boolean initialize(Requirement effort) throws IOException {
-            if (pos.getY() < minCube || pos.getY() > maxCube) {
-                return loadBoundaryCube(effort);
-            }
-
             if (effort == Requirement.GET_CACHED) {
                 return cube != null;
             }
@@ -763,28 +763,6 @@ public class CubeLoaderServer implements ICubeLoader {
             // We may have loaded a cube, but it wasn't to the required initialization level
             // Do some more work on it, to whatever level is required
             return generate(requestedInitLevel);
-        }
-
-        private boolean loadBoundaryCube(Requirement effort) {
-            // Boundary cubes are synthetic, so a new neighbor may not have a saved column yet.
-            ensureColumn(effort.contains(Requirement.GENERATE) ? Requirement.GENERATE : Requirement.LOAD);
-
-            // ensureColumn() may post a column-load event whose handler requests this boundary cube recursively. In
-            // that case the nested request has already created and inserted it; constructing another one here would
-            // make CubeMap reject the duplicate.
-            if (this.cube != null || this.source != ObjectSource.None) {
-                return this.cube != null;
-            }
-
-            if (this.column == null) {
-                return false;
-            }
-
-            this.cube = new BoundaryCube(this.column.column, this.getY());
-            this.cube.setMeta(CUBE_INFO, this);
-            this.source = ObjectSource.Boundary;
-            onCubeLoaded();
-            return true;
         }
 
         private boolean loadNBT() {
